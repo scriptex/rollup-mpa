@@ -2,8 +2,11 @@
 	"compilerOptions": {
 		"outDir": "./dist",
 		"sourceMap": true,
-		"target": "es5",
-		"lib": ["es5", "es6", "dom"]
+		"rootDir": "./src/scripts",
+		"target": "es2015",
+		"lib": ["es5", "es6", "dom"],
+		"module": "esnext",
+		"moduleResolution": "bundler"
 	},
 	"include": ["./src/scripts/**/*"]
 }
