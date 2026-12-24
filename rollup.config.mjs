@@ -3,16 +3,15 @@ import path from 'path';
 import crypto from 'crypto';
 
 import babel from '@rollup/plugin-babel';
-import eslint from '@rollup/plugin-eslint';
 import terser from '@rollup/plugin-terser';
 import replace from '@rollup/plugin-replace';
 import resolve from '@rollup/plugin-node-resolve';
-import postcss from 'rollup-plugin-postcss';
+import sass from 'rollup-plugin-sass';
 import commonjs from '@rollup/plugin-commonjs';
 import stylelint from 'rollup-plugin-stylelint';
-import typescript from '@rollup/plugin-typescript';
 import browsersync from 'rollup-plugin-browsersync';
 import spritesmith from 'rollup-plugin-sprite';
+import postcss from 'postcss';
 
 import atImport from 'postcss-import';
 import preseEnv from 'postcss-preset-env';
@@ -30,40 +29,47 @@ export default [
 		input: 'src/styles/index.scss',
 		output: {
 			file: 'dist/app.css',
-			format: 'es'
+			format: 'es',
+			sourcemap: true
 		},
 		plugins: [
 			// @ts-ignore
 			stylelint.default({
 				include: ['src/**/*.css', 'src/**/*.scss', 'src/**/*.sass']
 			}),
-			postcss({
-				extract: true,
-				plugins: [
-					atImport(),
-					postcssUrl({
-						url(asset) {
-							const { pathname } = asset;
-							// @ts-ignore
-							const abspath = path.resolve(__dirname, pathname.substr(1));
-							const basename = path.basename(abspath).replace(/[^.]+/, sha256(path.basename(abspath)));
-							const destpath = path.join(__dirname, 'dist');
+			sass({
+				api: 'modern',
+				output: 'dist/app.css',
+				options: {
+					loadPaths: ['node_modules', 'src/styles'],
+					sourceMap: true
+				},
+				processor(css, id) {
+					return postcss([
+						atImport(),
+						postcssUrl({
+							url(asset) {
+								const { pathname } = asset;
+								const abspath = path.resolve(path.dirname(id), pathname.replace(/^[/~]/, ''));
+								const basename = path.basename(abspath).replace(/[^.]+/, sha256(path.basename(abspath)));
+								const destpath = path.join(__dirname, 'dist');
 
-							if (!fs.existsSync(path.join(destpath, basename))) {
-								fs.copyFileSync(abspath, path.join(destpath, basename));
+								if (!fs.existsSync(path.join(destpath, basename))) {
+									fs.copyFileSync(abspath, path.join(destpath, basename));
+								}
+
+								return path.join('.', basename);
 							}
-
-							return path.join('.', basename);
-						}
-					}),
-					preseEnv({ stage: 0 }),
-					flexbugsFixes(),
-					autoprefixer()
-				],
-				extensions: ['.css', '.scss', '.sass'],
-				minimize: isProd,
-				parser: 'postcss-scss',
-				syntax: 'postcss-scss'
+						}),
+						preseEnv({ stage: 0 }),
+						flexbugsFixes(),
+						autoprefixer()
+					]).process(css, {
+						from: id,
+						to: 'dist/app.css',
+						map: isProd ? false : { inline: false }
+					}).then(result => result.css);
+				}
 			}),
 			spritesmith({
 				src: {
@@ -85,7 +91,8 @@ export default [
 		input: isTypeScript ? 'src/scripts/index.ts' : 'src/scripts/index.js',
 		output: {
 			file: 'dist/app.js',
-			format: 'iife'
+			format: 'iife',
+			sourcemap: true
 		},
 		plugins: [
 			resolve({
@@ -94,14 +101,19 @@ export default [
 			commonjs(),
 			replace({
 				exclude: 'node_modules/**',
+				preventAssignment: true,
 				ENV: JSON.stringify(process.env.NODE_ENV || 'development')
 			}),
-			!isTypeScript &&
-				eslint({
-					exclude: ['src/styles/**', 'dist/**']
-				}),
 			isTypeScript
-				? typescript()
+				? babel({
+						exclude: 'node_modules/**',
+						extensions: ['.js', '.ts'],
+						babelHelpers: 'bundled',
+						presets: [
+							'@babel/preset-typescript',
+							'@babel/preset-env'
+						]
+				  })
 				: babel({
 						exclude: 'node_modules/**'
 				  }),
